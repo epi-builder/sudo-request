@@ -111,7 +111,7 @@ class RequestHandler(socketserver.StreamRequestHandler):
             STATE.set_phase(request_id, RequestPhase.APPROVED)
             STATE.set_window_expires_at(request_id, open_broad_window(user, window_seconds))
             STATE.set_phase(request_id, RequestPhase.WINDOW_OPEN)
-            schedule_watchdog(STATE, request_id, window_seconds, send_cleanup_critical_alert_from_snapshot)
+            schedule_watchdog(STATE, request_id, window_seconds, send_cleanup_critical_alert_from_snapshot, mark_approval_messages_from_snapshot)
             append_jsonl(DAEMON_LOG, "window_opened", {"request_id": request_id, "user": user, "dropin": str(DROPIN_PATH), "seconds": window_seconds})
             return {"ok": True, "status": "approved", "request_id": request_id, "payload_hash": payload["payload_hash"], "window_seconds": window_seconds}
         except Exception as exc:
@@ -284,6 +284,11 @@ class RequestHandler(socketserver.StreamRequestHandler):
         return {"ok": cleanup_ok, "status": "clean" if cleanup_ok else "cleanup_failed"}
 
 
+def mark_approval_messages_from_snapshot(uid: int, payload: dict[str, Any], status: str) -> None:
+    handler = RequestHandler.__new__(RequestHandler)
+    handler.mark_approval_messages(uid, payload, status)
+
+
 def send_cleanup_critical_alert_from_snapshot(
     notification: tuple[int, dict[str, Any]] | None,
     source: str,
@@ -319,7 +324,7 @@ def restore_active_request_state(state: DaemonState | None = None) -> RequestLif
         )
         if not cleanup_ok and restored_request.window_expires_at is not None:
             remaining_seconds = max(1, restored_request.window_expires_at - int(time.time()))
-            schedule_watchdog(state, restored_request.request_id, remaining_seconds, send_cleanup_critical_alert_from_snapshot)
+            schedule_watchdog(state, restored_request.request_id, remaining_seconds, send_cleanup_critical_alert_from_snapshot, mark_approval_messages_from_snapshot)
     return restored_request
 
 

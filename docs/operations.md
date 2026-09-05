@@ -122,3 +122,10 @@ sudo-request run --window-seconds 120 -- /usr/bin/sudo /path/to/command
 ```
 
 Prefer absolute paths for root commands.
+
+## Window expiration
+
+When the sudo window expires during a command, the daemon revokes the sudo
+exception and marks its Telegram message `WINDOW EXPIRED`. This is the privilege
+window deadline, not a command execution timeout: the command is not killed.
+A later command exit is not tracked after that request has been cleared.
