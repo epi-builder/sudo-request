@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 from collections.abc import Callable
@@ -9,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from sudo_request.lib.config import config_path, load_config
-from sudo_request.lib.constants import BIN_PATH, DROPIN_DIR, DROPIN_PATH, INSTALL_PREFIX, LAUNCHD_PLIST, SOCKET_DIR, SOCKET_PATH
+from sudo_request.lib.constants import BIN_PATH, DROPIN_DIR, DROPIN_PATH, INSTALL_PREFIX, PLATFORM_NAME, SERVICE_DESCRIPTOR, SOCKET_DIR, SOCKET_PATH
+from sudo_request.lib.service import service_manager
 
 IPCRequest = Callable[[dict[str, Any]], dict[str, Any]]
 SubprocessRun = Callable[..., subprocess.CompletedProcess[str]]
@@ -50,16 +52,18 @@ def command_doctor(ipc_request: IPCRequest, sudo_runner: SubprocessRun = subproc
         exit_code = max(exit_code, 1)
         config_incomplete = True
 
+    service = service_manager()
+    print(f"platform: {PLATFORM_NAME} ({service.doctor_label()})")
     print_path_check("daemon socket", SOCKET_PATH, required=False, expected_uid=0, exact_mode=0o666, kind="socket")
     print_path_check("daemon socket dir", SOCKET_DIR, required=False, expected_uid=0, max_mode=0o755, kind="dir")
-    print_path_check("launchd plist", LAUNCHD_PLIST, required=False, expected_uid=0, max_mode=0o644, kind="file")
+    print_path_check(service.doctor_label(), SERVICE_DESCRIPTOR, required=False, expected_uid=0, max_mode=0o644, kind="file")
     print_path_check("installed prefix", INSTALL_PREFIX, required=False, expected_uid=0, max_mode=0o755, kind="dir")
     print_path_check("PATH wrapper", BIN_PATH, required=False, expected_uid=0, max_mode=0o755, kind="file")
     print(f"PATH contains /usr/local/bin: {'/usr/local/bin' in os.environ.get('PATH', '').split(os.pathsep)}")
     print_path_check("sudoers.d", DROPIN_DIR, required=True, expected_uid=0, max_mode=0o755, kind="dir")
     print_path_check("broad sudo rule", DROPIN_PATH, required=False, expected_uid=0, exact_mode=0o440, kind="file")
 
-    sudo_status = passwordless_sudo_status(sudo_runner)
+    sudo_status = passwordless_sudo_status(sudo_runner, dropin_exists=DROPIN_PATH.exists())
     print(f"passwordless sudo: {sudo_status}")
 
     try:
@@ -143,10 +147,12 @@ def format_path_check(
     return f"{label}: {path} exists=True owner_uid={st.st_uid} mode={format_octal(mode)} kind={path_kind(st.st_mode)} status={status}"
 
 
-def passwordless_sudo_status(sudo_runner: SubprocessRun = subprocess.run) -> str:
+def passwordless_sudo_status(sudo_runner: SubprocessRun = subprocess.run, *, dropin_exists: bool = False) -> str:
+    sudo_bin = shutil.which("sudo") or "/usr/bin/sudo"
+    id_bin = shutil.which("id") or "/usr/bin/id"
     try:
         result = sudo_runner(
-            ["/usr/bin/sudo", "-n", "/usr/bin/id", "-u"],
+            [sudo_bin, "-n", id_bin, "-u"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -160,7 +166,12 @@ def passwordless_sudo_status(sudo_runner: SubprocessRun = subprocess.run) -> str
     stdout = (result.stdout or "").strip()
     stderr = (result.stderr or "").strip()
     if result.returncode == 0 and stdout == "0":
-        return "WARNING open: /usr/bin/sudo -n /usr/bin/id -u returned 0"
+        if dropin_exists:
+            return f"WARNING open: {sudo_bin} -n {id_bin} -u returned 0 (sudo-request drop-in present)"
+        return (
+            f"WARNING open without sudo-request drop-in: {sudo_bin} -n {id_bin} -u returned 0 "
+            "(another sudoers NOPASSWD rule may be in effect)"
+        )
     if result.returncode == 0:
         return f"WARNING unexpected success: stdout={stdout!r}"
     if stderr:

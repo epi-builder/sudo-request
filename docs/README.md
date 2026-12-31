@@ -5,6 +5,7 @@ and agents.
 
 Use these documents for details that change more often than the main README:
 
+- [platform.md](platform.md): macOS vs Linux paths, daemon service, and install.
 - [architecture.md](architecture.md): package boundaries and security-sensitive
   architecture notes.
 - [development.md](development.md): local checks, e2e testing, and commit
