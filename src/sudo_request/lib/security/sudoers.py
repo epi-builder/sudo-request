@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -19,6 +20,10 @@ def render_broad_rule(user: str) -> str:
     )
 
 
+def visudo_executable() -> str:
+    return shutil.which("visudo") or "/usr/sbin/visudo"
+
+
 def _run_checked(args: list[str]) -> None:
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
 
@@ -35,11 +40,12 @@ def install_broad_rule(user: str, dropin_path: Path = DROPIN_PATH) -> None:
             f.write(content)
         os.chown(tmp, 0, 0)
         os.chmod(tmp, 0o440)
-        _run_checked(["/usr/sbin/visudo", "-c", "-f", str(tmp)])
+        visudo = visudo_executable()
+        _run_checked([visudo, "-c", "-f", str(tmp)])
         os.replace(tmp, dropin_path)
         os.chown(dropin_path, 0, 0)
         os.chmod(dropin_path, 0o440)
-        _run_checked(["/usr/sbin/visudo", "-c"])
+        _run_checked([visudo, "-c"])
     except Exception:
         try:
             tmp.unlink(missing_ok=True)

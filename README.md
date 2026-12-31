@@ -1,7 +1,8 @@
 # sudo-request
 
-`sudo-request` v1 is a personal macOS tool for agent workflows that get blocked
-by sudo prompts.
+`sudo-request` v1 is a personal **macOS and Linux** tool for agent workflows that
+get blocked by sudo prompts. See [docs/platform.md](docs/platform.md) for OS
+differences.
 
 It does not emulate `sudo -v` and it does not store a sudo password. A root
 daemon waits for Telegram approval, then briefly installs a broad sudoers
@@ -53,7 +54,8 @@ sudo uvx --from sudo-request sudo-request install
 ```
 
 This copies the tool to `/usr/local/libexec/sudo-request`, writes a PATH wrapper
-at `/usr/local/bin/sudo-request`, and installs a launchd daemon.
+at `/usr/local/bin/sudo-request`, and installs a root daemon (launchd on macOS,
+systemd on Linux).
 
 After install:
 
@@ -63,8 +65,8 @@ sudo-request doctor
 sudo-request run -- /bin/echo ok
 ```
 
-Install only writes the root-owned tool files and launchd daemon. Telegram
-approval is not usable until the user-level config is created with
+Install only writes the root-owned tool files and platform daemon service.
+Telegram approval is not usable until the user-level config is created with
 `sudo-request init`.
 
 Reinstall from the checkout when the installed copy should be updated:

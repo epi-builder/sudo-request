@@ -15,6 +15,12 @@ def peer_uid(sock: socket.socket) -> int:
         if len(raw) >= struct.calcsize("IIh"):
             _version, uid, _ngroups = struct.unpack_from("IIh", raw)
             return int(uid)
+    if hasattr(socket, "SO_PEERCRED"):
+        size = struct.calcsize("iii")
+        raw = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, size)
+        if len(raw) >= size:
+            _pid, uid, _gid = struct.unpack_from("iii", raw)
+            return int(uid)
     raise RuntimeError("getpeereid is required on this platform")
 
 
